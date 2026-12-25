@@ -11,13 +11,13 @@ final class SampleBuffer: @unchecked Sendable {
     private let lock = NSLock()
     private var data: [Float] = []
     func add(_ s: [Float]) { lock.lock(); data += s; lock.unlock() }
-    // Returns a chunk after a pause (min 1.5 s) or at 8 s. 16 kHz audio.
+    // Returns a chunk after a pause (min 1.5 s) or at 5 s. 16 kHz audio.
     func take() -> [Float]? {
         lock.lock(); defer { lock.unlock() }
         guard data.count > 24_000 else { return nil }
-        let tail = data.suffix(9_600)
+        let tail = data.suffix(6_400)
         let quiet = tail.map { abs($0) }.reduce(0, +) / Float(tail.count) < 0.008
-        guard quiet || data.count > 128_000 else { return nil }
+        guard quiet || data.count > 80_000 else { return nil }
         let out = data
         data = []
         let loud = out.contains { abs($0) > 0.03 }
@@ -36,7 +36,7 @@ final class Captioner: ObservableObject {
     func start() async {
         guard whisper == nil else { return }
         do {
-            let pipe = try await WhisperKit(WhisperKitConfig(model: "large-v3-v20240930_626MB"))
+            let pipe = try await WhisperKit(WhisperKitConfig(model: "small_216MB"))
             whisper = pipe
             guard await AudioProcessor.requestRecordPermission() else {
                 status = "Allow the microphone in Settings"; return
@@ -44,7 +44,7 @@ final class Captioner: ObservableObject {
             let buf = buffer
             try pipe.audioProcessor.startRecordingLive(callback: { buf.add($0) })
             status = "Listening..."
-            let options = DecodingOptions(task: .transcribe, language: "el",
+            let options = DecodingOptions(task: .translate, language: "el",
                                           skipSpecialTokens: true, withoutTimestamps: true)
             while !Task.isCancelled {
                 if let chunk = buffer.take() {
@@ -65,11 +65,8 @@ final class Captioner: ObservableObject {
 struct ContentView: View {
     @StateObject private var model = Captioner()
     @State private var target = "ar"
-    @State private var config: TranslationSession.Configuration? = make("ar")
-
-    static func make(_ t: String) -> TranslationSession.Configuration {
-        .init(source: Locale.Language(identifier: "el"), target: Locale.Language(identifier: t))
-    }
+    @State private var config = TranslationSession.Configuration(
+        source: Locale.Language(identifier: "en"), target: Locale.Language(identifier: "ar"))
 
     var body: some View {
         VStack {
@@ -101,11 +98,15 @@ struct ContentView: View {
             do { try await session.prepareTranslation() }
             catch { await model.show("Translation not ready: \(error.localizedDescription)") }
             while !Task.isCancelled {
-                if let greek = await model.next() {
-                    do {
-                        let out = try await session.translate(greek).targetText
-                        await model.show(greek + "\n" + out)
-                    } catch { await model.show(greek + "\n(no translation)") }
+                if let english = await model.next() {
+                    if target == "en" {
+                        await model.show(english)
+                    } else {
+                        do {
+                            let out = try await session.translate(english).targetText
+                            await model.show(out)
+                        } catch { await model.show(english + "\n(no Arabic translation)") }
+                    }
                 } else {
                     try? await Task.sleep(nanoseconds: 200_000_000)
                 }
@@ -114,7 +115,7 @@ struct ContentView: View {
     }
 
     private func button(_ title: String, _ code: String) -> some View {
-        Button(title) { target = code; config = Self.make(code) }
+        Button(title) { target = code }
             .frame(maxWidth: .infinity)
             .padding(10)
             .border(target == code ? Color.green : Color.gray)
