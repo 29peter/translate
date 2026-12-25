@@ -1,0 +1,25 @@
+name: GreekCaptions
+options:
+  bundleIdPrefix: com.peter
+  deploymentTarget:
+    iOS: "18.0"
+packages:
+  WhisperKit:
+    url: https://github.com/argmaxinc/argmax-oss-swift
+    from: 1.0.0
+targets:
+  GreekCaptions:
+    type: application
+    platform: iOS
+    sources: [Sources]
+    dependencies:
+      - package: WhisperKit
+        product: WhisperKit
+    info:
+      path: Info.plist
+      properties:
+        NSMicrophoneUsageDescription: Live captions from the microphone
+        UILaunchScreen: {}
+    settings:
+      SWIFT_VERSION: "5.0"
+      TARGETED_DEVICE_FAMILY: "1"
