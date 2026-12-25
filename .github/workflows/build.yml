@@ -5,6 +5,7 @@ jobs:
     runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@v4
+      - run: curl -fsSL -o llama.zip https://github.com/ggml-org/llama.cpp/releases/download/b10221/llama-b10221-xcframework.zip && unzip -q llama.zip && mv build-apple/llama.xcframework . && rm -rf build-apple llama.zip
       - run: brew install xcodegen && xcodegen generate
       - run: xcodebuild -project GreekCaptions.xcodeproj -scheme GreekCaptions -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO -skipMacroValidation build
       - run: mkdir Payload && cp -R build/Build/Products/Release-iphoneos/GreekCaptions.app Payload/ && zip -r GreekCaptions.ipa Payload
